@@ -1,0 +1,48 @@
+name: Sync Node images to Aliyun ACR
+
+# Pull official node images from docker.io on a GHA runner (independent IP,
+# not subject to ACR's shared Docker Hub rate limit), retag and push into
+# our own Aliyun ACR. Downstream ACR builds then `FROM <our-acr>/wilsonyang/node:...`.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    # Weekly: Sunday 02:00 UTC
+    - cron: '0 2 * * 0'
+
+env:
+  ACR_REGISTRY: crpi-16a4wp336j22f4mt.ap-northeast-1.personal.cr.aliyuncs.com
+  ACR_REPO: wilsonyang/node
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tag:
+          - 22-alpine
+          - 22-alpine3.21
+          - 22-bookworm-slim
+          - 20-alpine
+    steps:
+      - name: Login to Aliyun ACR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.ACR_REGISTRY }}
+          username: ${{ secrets.ALIYUN_ACR_USERNAME }}
+          password: ${{ secrets.ALIYUN_ACR_PASSWORD }}
+
+      - name: Pull official image
+        run: docker pull docker.io/library/node:${{ matrix.tag }}
+
+      - name: Retag and push to ACR
+        run: |
+          SRC="docker.io/library/node:${{ matrix.tag }}"
+          DST="${ACR_REGISTRY}/${ACR_REPO}:${{ matrix.tag }}"
+          docker tag "$SRC" "$DST"
+          docker push "$DST"
+          docker run --rm "$DST" node --version
+          echo "✓ $DST"
