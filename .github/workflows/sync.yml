@@ -53,6 +53,9 @@ jobs:
       # `imagetools create` only copies manifest + layer references; it does
       # not pull any layers, so it's fast (~5s) and platform-independent.
       # The destination gets a proper OCI manifest list with both arches.
+      # We verify by inspecting the manifest (not by `docker run` — the x86
+      # runner can't execute arm64 binaries without QEMU, and adding QEMU
+      # just to smoke-test would defeat the point of fast manifest copying).
       - name: Copy multi-arch manifest to ACR
         run: |
           SRC="docker.io/library/node:${{ matrix.tag }}"
@@ -61,11 +64,3 @@ jobs:
           echo "── $DST ──"
           docker buildx imagetools inspect "$DST" \
             | grep -E '^(Manifest|Platform|^\s*-)'
-
-      - name: Smoke test both arches
-        run: |
-          DST="${ACR_REGISTRY}/${ACR_REPO}:${{ matrix.tag }}"
-          for PLATFORM in linux/amd64 linux/arm64; do
-            echo "── $PLATFORM ──"
-            docker run --rm --platform "$PLATFORM" "$DST" node --version
-          done
