@@ -1,8 +1,15 @@
 name: Sync Node images to Aliyun ACR
 
-# Pull official node images from docker.io on a GHA runner (independent IP,
-# not subject to ACR's shared Docker Hub rate limit), retag and push into
-# our own Aliyun ACR. Downstream ACR builds then `FROM <our-acr>/wilsonyang/node:...`.
+# Copy official node image manifest lists (multi-arch: amd64 + arm64)
+# from docker.io into our own Aliyun ACR. Downstream builds then
+# `FROM <our-acr>/wilsonyang/node:...` and Docker pulls the correct
+# arch automatically based on the host platform.
+#
+# NOTE: We use `docker buildx imagetools create` to copy the FULL
+# multi-arch manifest list — not just one arch. Previous approach
+# (`docker pull && docker tag && docker push`) on x86 runners only
+# mirrored the amd64 variant, so ARM downstream builds failed with
+# `exec /bin/sh: exec format error`.
 
 on:
   push:
@@ -35,14 +42,30 @@ jobs:
           username: ${{ secrets.ALIYUN_ACR_USERNAME }}
           password: ${{ secrets.ALIYUN_ACR_PASSWORD }}
 
-      - name: Pull official image
-        run: docker pull docker.io/library/node:${{ matrix.tag }}
+      - uses: docker/setup-buildx-action@v3
 
-      - name: Retag and push to ACR
+      - name: Inspect source manifest
+        run: |
+          echo "── docker.io/library/node:${{ matrix.tag }} ──"
+          docker buildx imagetools inspect "docker.io/library/node:${{ matrix.tag }}" \
+            | grep -E '^(Manifest|Platform|^\s*-)'
+
+      # `imagetools create` only copies manifest + layer references; it does
+      # not pull any layers, so it's fast (~5s) and platform-independent.
+      # The destination gets a proper OCI manifest list with both arches.
+      - name: Copy multi-arch manifest to ACR
         run: |
           SRC="docker.io/library/node:${{ matrix.tag }}"
           DST="${ACR_REGISTRY}/${ACR_REPO}:${{ matrix.tag }}"
-          docker tag "$SRC" "$DST"
-          docker push "$DST"
-          docker run --rm "$DST" node --version
-          echo "✓ $DST"
+          docker buildx imagetools create --tag "$DST" "$SRC"
+          echo "── $DST ──"
+          docker buildx imagetools inspect "$DST" \
+            | grep -E '^(Manifest|Platform|^\s*-)'
+
+      - name: Smoke test both arches
+        run: |
+          DST="${ACR_REGISTRY}/${ACR_REPO}:${{ matrix.tag }}"
+          for PLATFORM in linux/amd64 linux/arm64; do
+            echo "── $PLATFORM ──"
+            docker run --rm --platform "$PLATFORM" "$DST" node --version
+          done
