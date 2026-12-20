@@ -18,6 +18,8 @@ touch docker.io.
 
 | Source (docker.io) | Target (ACR) |
 |---|---|
+| `node:26-alpine` | `crpi-16a4wp336j22f4mt.ap-northeast-1.personal.cr.aliyuncs.com/wilsonyang/node:26-alpine` |
+| `node:24-alpine` | `crpi-16a4wp336j22f4mt.ap-northeast-1.personal.cr.aliyuncs.com/wilsonyang/node:24-alpine` |
 | `node:22-alpine` | `crpi-16a4wp336j22f4mt.ap-northeast-1.personal.cr.aliyuncs.com/wilsonyang/node:22-alpine` |
 | `node:22-bookworm-slim` | `crpi-16a4wp336j22f4mt.ap-northeast-1.personal.cr.aliyuncs.com/wilsonyang/node:22-bookworm-slim` |
 
