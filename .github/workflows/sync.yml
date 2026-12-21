@@ -92,5 +92,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ env.ACR_REGISTRY }}/${{ env.ACR_REPO }}:26-alpine-runtime
+          provenance: false
+          sbom: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
